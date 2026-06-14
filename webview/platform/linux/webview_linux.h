@@ -7,3 +7,10 @@
 #pragma once
 
 #include "webview/webview_interface.h"
+
+namespace Webview {
+
+// Called once before QApplication is constructed (no-op for WebKitGTK).
+void RegisterStartupHook();
+
+} // namespace Webview

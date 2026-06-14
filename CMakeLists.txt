@@ -31,6 +31,8 @@ PRIVATE
     webview/platform/linux/webview_linux_compositor.h
     webview/platform/linux/webview_linux_http_server.cpp
     webview/platform/linux/webview_linux_http_server.h
+    webview/platform/linux/webview_linux_qtwebengine.cpp
+    webview/platform/linux/webview_linux_qtwebengine.h
     webview/platform/linux/webview_linux_webkitgtk_library.cpp
     webview/platform/linux/webview_linux_webkitgtk_library.h
     webview/platform/linux/webview_linux_webkitgtk.cpp
@@ -60,11 +62,49 @@ PUBLIC
 if (WIN32)
     nuget_add_webview(lib_webview)
 elseif (LINUX)
-    include(${cmake_helpers_loc}/external/glib/generate_dbus.cmake)
-    generate_dbus(lib_webview org.desktop_app.GtkIntegration.Webview. Webview ${src_loc}/webview/platform/linux/webview_linux_interface.xml)
+    # QtWebEngine backend keeps the in-app webview working without GTK/WebKitGTK
+    # (e.g. on the KDE Flatpak runtime). When disabled, the legacy WebKitGTK
+    # backend is built instead.
+    option(DESKTOP_APP_USE_QTWEBENGINE "Use the QtWebEngine webview backend instead of WebKitGTK." OFF)
 
-    target_compile_definitions(lib_webview
-    PRIVATE
-        G_LOG_DOMAIN="WebView"
-    )
+    if (DESKTOP_APP_USE_QTWEBENGINE)
+        find_package(Qt6 REQUIRED COMPONENTS WebEngineWidgets WebEngineCore WebChannel)
+        target_link_libraries(lib_webview
+        PRIVATE
+            Qt6::WebEngineWidgets
+            Qt6::WebEngineCore
+            Qt6::WebChannel
+        )
+        target_compile_definitions(lib_webview
+        PRIVATE
+            WEBVIEW_QTWEBENGINE
+        )
+
+        # The bridge object (Webview::QtWebEngine::Bridge) needs moc.
+        set_target_properties(lib_webview PROPERTIES AUTOMOC ON)
+
+        # Exclude the WebKitGTK backend (and its Wayland compositor) from the
+        # build so no GTK/WebKitGTK dependency is pulled in.
+        remove_target_sources(lib_webview ${src_loc}
+            webview/platform/linux/webview_linux_compositor.cpp
+            webview/platform/linux/webview_linux_compositor.h
+            webview/platform/linux/webview_linux_webkitgtk_library.cpp
+            webview/platform/linux/webview_linux_webkitgtk_library.h
+            webview/platform/linux/webview_linux_webkitgtk.cpp
+            webview/platform/linux/webview_linux_webkitgtk.h
+        )
+    else()
+        include(${cmake_helpers_loc}/external/glib/generate_dbus.cmake)
+        generate_dbus(lib_webview org.desktop_app.GtkIntegration.Webview. Webview ${src_loc}/webview/platform/linux/webview_linux_interface.xml)
+
+        target_compile_definitions(lib_webview
+        PRIVATE
+            G_LOG_DOMAIN="WebView"
+        )
+
+        remove_target_sources(lib_webview ${src_loc}
+            webview/platform/linux/webview_linux_qtwebengine.cpp
+            webview/platform/linux/webview_linux_qtwebengine.h
+        )
+    endif()
 endif()
